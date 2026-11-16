@@ -186,6 +186,48 @@ lamp build and a PMP exam question; quoted, the same query returns "I am looking
 for a system to organize home videos by people, events" and "Home movies in
 Jellyfin?". Phrase precision beats recall here — without it the engine is unusable.
 
+## Live state, Sep-Oct 2026
+
+Measured on the home deployment after the 23 Aug table above; where they disagree, this is newer.
+`make search-status` / `make search-up` are the workspace's wrappers around `docker compose`.
+
+- API `http://localhost:8013` (Tavily-shaped `POST /search`), UI `http://localhost:8999`.
+- **It runs on this Mac on purpose, not on a VPS.** Google and Bing CAPTCHA-wall
+  datacenter IPs, so a Hetzner or Cloudflare box gets blocked on the first queries;
+  a residential IP is the only mitigation that needs no proxy. Cost of that choice:
+  search is up only while the Mac is up, which is fine because Claude runs here too.
+- **Four engines carry general queries** (measured 2026-09-12): `google cse` 45%,
+  `google` 23%, `bing` 23%, `brave` 9% — 68/32 Google to non-Google. Before that day
+  it was `google cse` alone at 100%, with everything else dead and nothing saying so.
+  The specialist engines (`github`, `stackoverflow`, `hackernews`, `arxiv`, `reddit`
+  via PullPush, `youtube`) answer reliably. Check with `make search-status`.
+- **28 Oct 2026, measured**: `google` answered "access denied" and `brave` "too many
+  requests" all day, so general queries ran on `google cse` plus `bing`. On 10 doc queries
+  `google cse` alone put the expected site in the top 3 for 10/10, `bing` for 4/10 (it
+  answers "погода в Анталье" with Phoenix weather). Auto-routed requests carry
+  `categories=general`, which adds every *enabled* general engine, so the `ENGINES_*`
+  lists barely steer them; what is enabled in `config.yaml` does. `yahoo` and `yandex`
+  (off upstream) were switched on: auto-routed doc queries went from 7/10 to 10/10 in
+  the top 3 and 3/10 to 8/10 at #1. A burst of ~80 queries in five minutes (an eval)
+  got `google cse` suspended for hours: measure with 10 queries, paced, never 80.
+- **Only three engines actually refuse this IP**: `duckduckgo`, `mojeek` (403 in September, yet 10/10 on 28 Oct),
+  `marginalia` (moved to marginalia-search.com, api2 answers 400). Everything else that
+  looked captcha'd was our own config or protocol. `duckduckgo` is **disabled**, not just
+  out of the defaults: it went from captcha to dropping TCP entirely (DNS resolves,
+  connect never completes, curl exit 28) while we kept hammering it, and every request
+  extends that. Retest it by asserting **results**, never the absence of a captcha
+  marker — an empty body greps clean, so a dropped connection reads identical to a good
+  page. `startpage` no longer exists upstream (271 engines in /config, none of them it).
+- **Engine lists live in two places.** `default_engines` in `config.yaml` *and* the
+  hardcoded `ENGINES_*` groups in `simple_tavily_adapter/engine_selector.py` plus
+  `ENGINE_FALLBACKS` in `main.py`. A search only sees an engine if both agree; removing
+  one from the config alone leaves it firing and costing a timeout per query. `bing` needs `network: {enable_http2: false}` — it drops the connection
+  mid-request over HTTP/2 under curl_cffi's chrome impersonation while answering 200
+  to wget in the same container. Probe an engine with plain curl before believing a
+  note that calls it blocked.
+- Bursts get engines suspended. `search.suspended_times` in `config.yaml` is cut from
+  the upstream 1-15 days down to 2-10 minutes, so a suspension is a pause, not a loss.
+
 ## Reddit: every API path is closed, use a browser
 
 Checked 2026-08-23, all four:
