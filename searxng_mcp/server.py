@@ -19,6 +19,7 @@ Run:
 
 import asyncio
 import os
+from typing import Literal
 
 import httpx
 from mcp.server import MCPServer
@@ -72,6 +73,7 @@ async def web_search(
     max_results: int = 10,
     engines: str | None = None,
     include_raw_content: bool = False,
+    time_range: Literal["day", "week", "month", "year"] | None = None,
 ) -> dict:
     """Search the web via SearXNG, with smart engine routing.
 
@@ -114,6 +116,9 @@ async def web_search(
         engines: Override routing, e.g. "reddit", "github", "arxiv,google scholar"
         include_raw_content: Also scrape each result. For reading ONE page prefer
             web_extract: it is sized, paginated and cached rather than truncated.
+        time_range: day, week, month or year: only results published in that
+            window; engines without dates ignore it. Results carry
+            published_date (ISO 8601) when the engine supplies one.
     """
     payload: dict = {
         "query": query,
@@ -122,6 +127,8 @@ async def web_search(
     }
     if engines:
         payload["engines"] = engines
+    if time_range:
+        payload["time_range"] = time_range
     # The adapter's worst case is three attempts at a 30 s SearXNG timeout plus
     # two backoffs, before it even starts scraping. A 60 s budget here abandoned
     # work the adapter was still doing.

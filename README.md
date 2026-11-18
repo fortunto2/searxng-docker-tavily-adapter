@@ -112,6 +112,8 @@ results = response.json()
 }
 ```
 
+`/search` also takes `time_range` (`day`/`week`/`month`/`year`) or Tavily's `days` (mapped to the smallest covering range; `time_range` wins), and every result carries `published_date` (ISO 8601, `null` when the engine gives none).
+
 ## 🕷️ Raw Content - веб-скрапинг
 
 ### Как работает `include_raw_content`

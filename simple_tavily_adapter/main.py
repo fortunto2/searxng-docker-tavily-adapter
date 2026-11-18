@@ -104,6 +104,41 @@ class SearchRequest(BaseModel):
     include_raw_content: bool = False
     content_format: Literal["text", "markdown"] = "markdown"
     engines: str | None = None  # Пользовательский выбор движков (например: "google,wikipedia")
+    # Only results from this window. `days` is Tavily's own spelling of the same
+    # idea; time_range wins when both are given.
+    time_range: Literal["day", "week", "month", "year"] | None = None
+    days: int | None = None
+
+    def effective_time_range(self) -> str | None:
+        return self.time_range or days_to_time_range(self.days)
+
+
+def days_to_time_range(days: int | None) -> str | None:
+    """Smallest SearXNG range that covers `days`."""
+    if days is None:
+        return None
+    if days <= 1:
+        return "day"
+    if days <= 7:
+        return "week"
+    if days <= 31:
+        return "month"
+    return "year"
+
+
+class SearchResult(TavilyResult):
+    """TavilyResult plus Tavily's `published_date` (tavily_client.py is outside this change)."""
+
+    published_date: str | None = None
+
+
+class SearchResponse(TavilyResponse):
+    results: list[SearchResult]
+
+
+def published_date_of(result: dict) -> str | None:
+    """SearXNG's ISO 8601 string as given: `publishedDate`, else `pubdate`."""
+    return result.get("publishedDate") or result.get("pubdate") or None
 
 
 # A site that implements markdown content negotiation serves its own authored
@@ -344,7 +379,9 @@ def _all_requested_unresponsive(engines: str | None, data: dict) -> bool:
     return requested.issubset(down)
 
 
-def searxng_params(query: str, engines: str, user_engines: str | None) -> dict:
+def searxng_params(
+    query: str, engines: str, user_engines: str | None, time_range: str | None = None
+) -> dict:
     """The request SearXNG gets. One builder, because the categories rule below is
     subtle enough that two copies would diverge — and did, when only one copy
     carried the explanation.
@@ -369,11 +406,17 @@ def searxng_params(query: str, engines: str, user_engines: str | None) -> dict:
     }
     if not user_engines:
         params["categories"] = "general"
+    if time_range:
+        params["time_range"] = time_range
     return params
 
 
 async def perform_search_with_retry(
-    query: str, max_results: int, max_retries: int = 3, user_engines: str | None = None
+    query: str,
+    max_results: int,
+    max_retries: int = 3,
+    user_engines: str | None = None,
+    time_range: str | None = None,
 ) -> dict:
     """Выполняет поиск с повторными попытками и разными движками при капче"""
 
@@ -404,7 +447,7 @@ async def perform_search_with_retry(
         )
 
         # Формируем запрос к SearXNG
-        searxng_request = searxng_params(query, engines, user_engines)
+        searxng_request = searxng_params(query, engines, user_engines, time_range)
 
         # Рандомизируем заголовки для обхода блокировок
         headers = {
@@ -475,7 +518,9 @@ async def perform_search_with_retry(
     return {"results": []}
 
 
-async def perform_simple_search(query: str, user_engines: str | None = None) -> dict:
+async def perform_simple_search(
+    query: str, user_engines: str | None = None, time_range: str | None = None
+) -> dict:
     """Простой поиск без anti-captcha логики (старое поведение)"""
 
     # Trim long queries for GitHub (API returns 0 results for 4+ words)
@@ -484,7 +529,7 @@ async def perform_simple_search(query: str, user_engines: str | None = None) -> 
     # Выбираем движки: пользовательские или умный выбор
     engines = user_engines if user_engines else get_smart_engines(query)
     
-    searxng_request = searxng_params(query, engines, user_engines)
+    searxng_request = searxng_params(query, engines, user_engines, time_range)
 
     headers = {
         "X-Forwarded-For": "127.0.0.1",
@@ -529,11 +574,17 @@ async def search(request: SearchRequest) -> dict[str, Any]:
 
     if enable_anti_captcha:
         searxng_data = await perform_search_with_retry(
-            request.query, request.max_results, max_retries, request.engines
+            request.query,
+            request.max_results,
+            max_retries,
+            request.engines,
+            request.effective_time_range(),
         )
     else:
         # Простой поиск без retry (старое поведение)
-        searxng_data = await perform_simple_search(request.query, request.engines)
+        searxng_data = await perform_simple_search(
+            request.query, request.engines, request.effective_time_range()
+        )
 
     # Конвертируем результаты в формат Tavily
     results = []
@@ -565,12 +616,13 @@ async def search(request: SearchRequest) -> dict[str, Any]:
         if request.include_raw_content:
             raw_content = raw_contents.get(result["url"])
 
-        tavily_result = TavilyResult(
+        tavily_result = SearchResult(
             url=result["url"],
             title=result.get("title", ""),
             content=result.get("content", ""),
             score=0.9 - (i * 0.05),  # Простая имитация скора
             raw_content=raw_content,
+            published_date=published_date_of(result),
         )
         results.append(tavily_result)
 
@@ -578,7 +630,7 @@ async def search(request: SearchRequest) -> dict[str, Any]:
 
     channels = searxng_channels(searxng_data)
 
-    response = TavilyResponse(
+    response = SearchResponse(
         query=request.query,
         follow_up_questions=None,
         # Tavily's own `answer` field is the natural home for a direct answer.
