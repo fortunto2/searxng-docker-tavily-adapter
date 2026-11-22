@@ -21,7 +21,7 @@ services:
     networks:
       - searxng
     ports:
-      - "0.0.0.0:8999:8080"  # Ваш порт 8999
+      - "127.0.0.1:8999:8080"  # Ваш порт 8999
     volumes:
       - ./config.yaml:/etc/searxng/settings.yml:ro  # Используем единый конфиг (скопируйте из config.example.yaml)
       - ./searxng/limiter.toml:/etc/searxng/limiter.toml:ro  # Bot detection конфигурация
@@ -51,7 +51,7 @@ services:
     networks:
       - searxng
     ports:
-      - "8013:8000"
+      - "127.0.0.1:8013:8000"
     volumes:
       - ./config.yaml:/srv/searxng-docker/config.yaml:ro  # Используем единый конфиг (скопируйте из config.example.yaml)
     depends_on:
