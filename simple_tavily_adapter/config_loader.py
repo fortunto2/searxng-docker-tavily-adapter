@@ -13,8 +13,9 @@ load_dotenv()
 
 
 class Config:
-    def __init__(self, config_path: str = "/srv/searxng-docker/config.yaml"):
-        self.config_path = Path(config_path)
+    def __init__(self, config_path: str | None = None):
+        # ADAPTER_CONFIG: a node without Docker (Pearl, runc) keeps the file elsewhere.
+        self.config_path = Path(config_path or os.environ.get("ADAPTER_CONFIG", "/srv/searxng-docker/config.yaml"))
         self._config = self._load_config()
 
     def _load_config(self) -> Dict[str, Any]:

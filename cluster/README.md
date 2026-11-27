@@ -21,8 +21,9 @@ flowchart LR
   tunnel token. Cloudflare forwards each request to the geographically closest connected
   replica and retries another if that connection fails
   ([Tunnel availability](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/configure-tunnels/tunnel-availability/)).
-  The ingress names `http://tavily-adapter:8000` and `http://searxng-mcp:8000` resolve on
-  every node because the container names are the same.
+  The ingress is `http://127.0.0.1:8013` (adapter) and `^/mcp -> http://127.0.0.1:8014`
+  since 27.11.2026, so a node without Docker can serve it; a compose node runs its
+  cloudflared with `network_mode: host` for those addresses to reach the published ports.
 - **The MCP server is stateless** (`stateless_http=True`), so any node answers any request
   and nothing is sticky.
 - **Replicas do no health steering.** A node that is connected but slow (a laptop on bad

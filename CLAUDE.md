@@ -192,10 +192,20 @@ Measured on the home deployment after the 23 Aug table above; where they disagre
 `make search-status` / `make search-up` are the workspace's wrappers around `docker compose`.
 
 - API `http://localhost:8013` (Tavily-shaped `POST /search`), UI `http://localhost:8999`.
-- **It runs on this Mac on purpose, not on a VPS.** Google and Bing CAPTCHA-wall
-  datacenter IPs, so a Hetzner or Cloudflare box gets blocked on the first queries;
-  a residential IP is the only mitigation that needs no proxy. Cost of that choice:
-  search is up only while the Mac is up, which is fine because Claude runs here too.
+- **It runs on Pearl at home since 27.11.2026, not on a VPS.** Google and Bing CAPTCHA-wall
+  datacenter IPs, so a Hetzner or Cloudflare box gets blocked on the first queries; a
+  residential IP is the only mitigation that needs no proxy. It left the Mac because colima +
+  four containers ate it. Pearl has no Docker: SearXNG is the amd64 image's rootfs under
+  `runc`, adapter and MCP are uv venvs, all on 127.0.0.1 (8999/8013/8014), and Pearl is the
+  replica of tunnel searxng-mac. The Mac's localhost:8013/8999 are an ssh forward kept by
+  launchd. Scripts live in the private control-bot repo: `gnome/gnome-home/push-search.sh`
+  (install/update, `--status`), `host/search-node.sh` (the loop), `search-forward.sh` (Mac).
+  The Docker stack here still works as a fallback: `make search-up-local` in solopreneur.
+- **Tunnel ingress is `http://127.0.0.1:8013` and `^/mcp -> http://127.0.0.1:8014`** since
+  27.11.2026 (was the compose container names). A compose node joining the tunnel needs
+  `network_mode: host` on its cloudflared, or the ingress put back.
+- **searxng >= 2026.11 needs `general.contact_url`** (`SEARXNG_CONTACT_URL`), or wikipedia and
+  wikidata fail to load and the adapter's /health lists them as missing.
 - **Four engines carry general queries** (measured 2026-09-12): `google cse` 45%,
   `google` 23%, `bing` 23%, `brave` 9% — 68/32 Google to non-Google. Before that day
   it was `google cse` alone at 100%, with everything else dead and nothing saying so.

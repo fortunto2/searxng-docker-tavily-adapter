@@ -216,7 +216,7 @@ def main() -> None:
     if HTTP:
         asyncio.run(
             mcp.run_streamable_http_async(
-                host="0.0.0.0",
+                host=os.environ.get("MCP_HOST", "0.0.0.0"),
                 port=int(os.environ.get("MCP_PORT", "8000")),
                 stateless_http=True,
                 transport_security=TransportSecuritySettings(
